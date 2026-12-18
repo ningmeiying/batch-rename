@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>一键批量重命名文件夹 · 在线版</title>
+<script src="vendor/jszip.min.js"></script>
+<script src="vendor/xlsx.full.min.js"></script>
+<style>
+  :root{--bg:#f5f6f8;--card:#fff;--ink:#1f2430;--muted:#6b7280;--line:#e5e7eb;
+    --brand:#305496;--brand2:#2f6fd0;--ok:#0f7b5a;--err:#b42318;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;line-height:1.6}
+  .wrap{max-width:900px;margin:0 auto;padding:32px 20px 60px}
+  h1{font-size:25px;margin:0 0 6px}
+  .sub{color:var(--muted);margin:0 0 22px;font-size:14px}
+  .badge{display:inline-block;background:#eaf6f0;color:var(--ok);border:1px solid #c6e8d8;
+    border-radius:20px;padding:2px 12px;font-size:12px;margin-left:8px;vertical-align:middle}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 24px;margin-bottom:18px;box-shadow:0 1px 2px rgba(0,0,0,.03)}
+  .step{display:inline-flex;align-items:center;gap:8px;font-size:15px;font-weight:600;margin-bottom:14px}
+  .num{width:24px;height:24px;border-radius:50%;background:var(--brand);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:13px}
+  .drop{border:2px dashed var(--line);border-radius:12px;padding:24px;text-align:center;cursor:pointer;transition:.15s;background:#fafbfc}
+  .drop:hover{border-color:var(--brand2);background:#f3f7ff}
+  .drop.over{border-color:var(--brand2);background:#eaf2ff}
+  .drop input{display:none}
+  .drop .big{font-size:15px;font-weight:600}
+  .drop .hint{color:var(--muted);font-size:13px;margin-top:4px}
+  table{width:100%;border-collapse:collapse;margin-top:14px;font-size:14px}
+  th,td{border:1px solid var(--line);padding:8px 11px;text-align:left}
+  th{background:#f3f4f6;font-weight:600}
+  td:nth-child(3){color:var(--muted)}
+  .tag{display:inline-block;padding:1px 8px;border-radius:6px;font-size:12px}
+  .tag.ok{background:#eaf6f0;color:var(--ok)}
+  .tag.miss{background:#fdecea;color:var(--err)}
+  .btns{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+  button{border:0;border-radius:9px;padding:12px 22px;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit}
+  .primary{background:var(--brand);color:#fff}
+  .primary:hover{background:#284780}
+  .ghost{background:#eef1f7;color:var(--ink)}
+  .ghost:hover{background:#e2e7f1}
+  button:disabled{opacity:.5;cursor:not-allowed}
+  .msg{padding:14px 16px;border-radius:10px;margin-top:16px;font-size:14px;white-space:pre-wrap}
+  .msg.ok{background:#eaf6f0;color:var(--ok);border:1px solid #c6e8d8}
+  .msg.err{background:#fdecea;color:var(--err);border:1px solid #f6c9c3}
+  .msg.info{background:#eef4ff;color:#1e4e9c;border:1px solid #cfe0ff}
+  .foot{text-align:center;color:var(--muted);font-size:12px;margin-top:28px}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  @media(max-width:640px){.row2{grid-template-columns:1fr}}
+  .filechip{margin-top:10px;font-size:13px;color:var(--muted)}
+  .filechip b{color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>一键批量重命名文件夹 <span class="badge">纯浏览器处理 · 文件不上传</span></h1>
+  <p class="sub">上传命名规则 Excel 和要改名的文件夹压缩包，网站在浏览器里自动改名，然后把改好的压缩包下载给你。任何人都能使用。</p>
+
+  <div class="card">
+    <div class="step"><span class="num">1</span>上传命名规则表格</div>
+    <div class="drop" id="dropXls">
+      <input type="file" id="fileXls" accept=".xlsx,.xlsm,.csv,.tsv">
+      <div class="big">点击选择或拖入 Excel / CSV 规则表</div>
+      <div class="hint">A 列 = 原文件夹名，B 列 = 新文件夹名（也识别「原/新」「old/new」表头）</div>
+    </div>
+    <div class="filechip" id="chipXls"></div>
+    <div id="tableBox"></div>
+  </div>
+
+  <div class="card">
+    <div class="step"><span class="num">2</span>上传要改名的文件夹（zip）</div>
+    <div class="drop" id="dropZip">
+      <input type="file" id="fileZip" accept=".zip">
+      <div class="big">点击选择或拖入 zip 压缩包</div>
+      <div class="hint">把要改名的文件夹压缩成 zip 上传；规则表里的「原名称」对应 zip 内的文件夹名</div>
+    </div>
+    <div class="filechip" id="chipZip"></div>
+  </div>
+
+  <div class="card">
+    <div class="step"><span class="num">3</span>预览并执行</div>
+    <div class="btns">
+      <button class="ghost" id="btnPreview" disabled>预览改动</button>
+      <button class="primary" id="btnApply" disabled>一键改名并下载</button>
+    </div>
+    <div id="result"></div>
+  </div>
+
+  <div class="card">
+    <div class="step">使用说明</div>
+    <ul style="margin:0;padding-left:20px;font-size:14px">
+      <li>把要改名的文件夹（可多个）压缩成一个 <b>zip</b>，上传。</li>
+      <li>规则表 A 列填 zip 里文件夹的<b>原名</b>，B 列填<b>新名</b>，不用写路径。</li>
+      <li>点「预览改动」核对每个文件夹是否匹配到规则、新名是否冲突。</li>
+      <li>确认后点「一键改名并下载」，得到改好名的 zip，解压即用。</li>
+      <li>整个过程在你自己的浏览器里完成，文件不会上传到服务器。</li>
+    </ul>
+  </div>
+
+  <div class="foot">在线批量重命名工具 · 本地浏览器计算，安全私密</div>
+</div>
+
+<script>
+let rules = [], zipFile = null, zipObj = null;
+const $ = id => document.getElementById(id);
+
+function msg(html, cls){ $('result').innerHTML = '<div class="msg '+cls+'">'+html+'</div>'; }
+function esc(s){ return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+function bindDrop(dropId, inputId, cb){
+  const d=$(dropId), i=$(inputId);
+  d.onclick=()=>i.click();
+  i.onchange=()=>{ if(i.files[0]) cb(i.files[0]); };
+  d.ondragover=e=>{e.preventDefault();d.classList.add('over');};
+  d.ondragleave=e=>{e.preventDefault();d.classList.remove('over');};
+  d.ondrop=e=>{e.preventDefault();d.classList.remove('over');if(e.dataTransfer.files[0])cb(e.dataTransfer.files[0]);};
+}
+
+bindDrop('dropXls','fileXls', async f=>{
+  $('chipXls').innerHTML='已选择：<b>'+esc(f.name)+'</b>';
+  try{
+    const buf=await f.arrayBuffer();
+    let rows=[];
+    const n=f.name.toLowerCase();
+    if(n.endsWith('.csv')||n.endsWith('.tsv')){
+      let text=new TextDecoder('utf-8').decode(buf);
+      if(/\ufffd/.test(text)) text=new TextDecoder('gbk').decode(buf);
+      const d=n.endsWith('.tsv')?'\t':',';
+      text.split(/\r?\n/).forEach(l=>{ if(l.trim()) rows.push(l.split(d).map(x=>x.trim().replace(/^"|"$/g,''))); });
+    }else{
+      const wb=XLSX.read(buf,{type:'array'});
+      const ws=wb.Sheets[wb.SheetNames[0]];
+      rows=XLSX.utils.sheet_to_json(ws,{header:1,defval:''}).map(r=>Array.from(r,v=>v==null?'':String(v).trim()));
+    }
+    if(!rows.length) throw new Error('表格为空');
+    const h=rows[0], oi=h.findIndex(x=>/原|old|source/i.test(x)), ni=h.findIndex(x=>/新|new|target/i.test(x));
+    const a=oi>=0?oi:0, b=ni>=0?ni:1;
+    rules=[];
+    rows.slice(1).forEach(r=>{ const o=r[a]||'', nn=r[b]||''; if(o||nn) rules.push([o,nn]); });
+    renderRules();
+    refreshBtns();
+    msg('已读取 <b>'+rules.length+'</b> 条规则，请上传要改名的文件夹 zip。','info');
+  }catch(e){ msg('读取规则表失败：'+esc(e.message),'err'); }
+});
+
+function renderRules(){
+  if(!rules.length){ $('tableBox').innerHTML=''; return; }
+  let h='<table><thead><tr><th style="width:40%">原文件夹名</th><th style="width:6%"></th><th>新文件夹名</th></tr></thead><tbody>';
+  rules.forEach(p=>{h+='<tr><td>'+esc(p[0])+'</td><td style="color:var(--brand2);font-weight:600">→</td><td>'+esc(p[1])+'</td></tr>';});
+  $('tableBox').innerHTML=h+'</tbody></table>';
+}
+
+bindDrop('dropZip','fileZip', async f=>{
+  $('chipZip').innerHTML='已选择：<b>'+esc(f.name)+'</b>';
+  try{
+    zipFile=f;
+    zipObj=await JSZip.loadAsync(f);
+    refreshBtns();
+    msg('已读取 zip。点「预览改动」核对匹配情况。','info');
+  }catch(e){ zipFile=null;zipObj=null;refreshBtns(); msg('读取 zip 失败：'+esc(e.message),'err'); }
+});
+
+function refreshBtns(){
+  $('btnPreview').disabled=!(rules.length&&zipObj);
+  $('btnApply').disabled=!(rules.length&&zipObj);
+}
+
+function topFolders(z){
+  const set=new Set();
+  z.forEach((path,entry)=>{
+    const seg=path.split('/').filter(Boolean);
+    if(seg.length) set.add(seg[0]);
+  });
+  return [...set];
+}
+
+function analyze(){
+  const folders=topFolders(zipObj);
+  const map=new Map(rules.filter(p=>p[0]&&p[1]).map(p=>[p[0],p[1]]));
+  const matched=folders.filter(f=>map.has(f));
+  const missing=folders.filter(f=>!map.has(f)&&!f.endsWith('/'));
+  const ruleNames=[...map.keys()];
+  const noFolder=ruleNames.filter(n=>!folders.includes(n));
+  // 新名冲突检测（仅看被用于改名的目标）
+  const targets=rules.filter(p=>p[0]&&p[1]&&folders.includes(p[0])).map(p=>p[1]);
+  const dup=targets.filter((n,i)=>targets.indexOf(n)!==i);
+  return {folders,matched,missing,noFolder,dup:[...new Set(dup)],map};
+}
+
+$('btnPreview').onclick=()=>{
+  const a=analyze();
+  let h='<b>预览结果</b>\n';
+  h+='zip 内顶层文件夹共 '+a.folders.length+' 个；匹配到规则 '+a.matched.length+' 个。\n';
+  if(a.matched.length){ h+='\n将改名：\n'+a.matched.map(f=>'  · '+esc(f)+' → '+esc(a.map.get(f))).join('\n'); }
+  if(a.noFolder.length){ h+='\n规则中这些原名在 zip 里没找到（会跳过）：\n'+a.noFolder.map(x=>'  · '+esc(x)).join('\n'); }
+  if(a.dup.length){ h+='\n⚠ 新名称重复，可能冲突：'+a.dup.map(esc).join('、'); }
+  if(!a.matched.length){ msg(h,'err'); } else if(a.dup.length){ msg(h,'err'); } else { msg(h,'ok'); }
+};
+
+$('btnApply').onclick=async()=>{
+  const a=analyze();
+  if(!a.matched.length){ msg('没有匹配到任何文件夹，未执行。','err'); return; }
+  if(a.dup.length){ msg('新名称存在重复，请先修正规则表。','err'); return; }
+  if(!confirm('确定按 '+a.matched.length+' 条规则改名并下载吗？')) return;
+  try{
+    const out=new JSZip();
+    const entries=[];
+    zipObj.forEach((path,entry)=>entries.push([path,entry]));
+    for(const [path,entry] of entries){
+      const parts=path.split('/');
+      const top=parts[0];
+      const newTop=a.map.has(top)?a.map.get(top):top;
+      const newPath=[newTop,...parts.slice(1)].join('/');
+      if(entry.dir){ if(newPath) out.folder(newPath); }
+      else{ const data=await entry.async('uint8array'); out.file(newPath,data); }
+    }
+    const blob=await out.generateAsync({type:'blob'});
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement('a');
+    link.href=url;
+    const base=(zipFile.name.replace(/\.zip$/i,''))||'文件夹';
+    link.download=base+'_已改名.zip';
+    document.body.appendChild(link); link.click(); document.body.removeChild(link);
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+    msg('完成！已改名 '+a.matched.length+' 个文件夹，压缩包已开始下载。','ok');
+  }catch(e){ msg('改名失败：'+esc(e.message),'err'); }
+};
+</script>
+</body>
+</html>
